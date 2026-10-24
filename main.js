@@ -1,4 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/gh/mesquite-mocap/mesquite.cc@latest/build-static/three.module.js';
+import { ARButton } from 'https://cdn.jsdelivr.net/gh/mesquite-mocap/mesquite.cc/build-static/ARButton.js';
+import { XREstimatedLight } from "https://cdn.jsdelivr.net/gh/mesquite-mocap/mesquite.cc/build-static/XREstimatedLight.js";
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -29,10 +31,20 @@ scene.add(light);
 const renderer = new THREE.WebGLRenderer();
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
 let last = performance.now();
 const canvas = renderer.domElement;
+
+const fullScaleFactor = 1;
+const miniScaleFactor = 0.1;
+let currentScaleFactor = fullScaleFactor;
+
+// XR
+let usingXR = true;
+let xrController;
+let xrReticle;
+let hitTestSource = null;
+let hitTestSourceRequested = false;
 
 //#region Input
 
@@ -55,16 +67,22 @@ addEventListener("mousemove", (e) => {
 
 // Mobile Support
 addEventListener("touchstart", (event) => {
-    event.preventDefault();
-    updateSelection(event.touches[0]);
+    if (world) {
+        //event.preventDefault();
+        updateSelection(event.touches[0]);
+    }
 
 }, {passive: false});
 addEventListener("touchmove", (event) => {
-    updateSelection(event.touches[0]);
+    if (world) {
+        updateSelection(event.touches[0]);
+    }
 })
 addEventListener("touchend", (event) => {
-    click(event.touches[0]);
-    clearSelection();
+    if (world) {
+        click(event.touches[0]);
+        clearSelection();
+    }
 });
 
 //#endregion
@@ -78,8 +96,8 @@ raycaster.layers.disable(0);
 //const loader = new GLTFLoader();
 
 // Blocks
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const highlightGeo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+const boxGeo = new THREE.BoxGeometry(fullScaleFactor, fullScaleFactor, fullScaleFactor);
+const boxGeoMini = new THREE.BoxGeometry(miniScaleFactor, miniScaleFactor, miniScaleFactor);
 const matArray = [
     new THREE.MeshPhongMaterial({color:0x000000}), // Black
     new THREE.MeshPhongMaterial({color:0xff0000}), // Red 
@@ -101,18 +119,23 @@ scene.add(worldGroup);
 
 // Ground Plane
 let groundGroup = new THREE.Group();
-const groundGeo = new THREE.PlaneGeometry(1, 1);
+const groundGeo = new THREE.PlaneGeometry(miniScaleFactor, miniScaleFactor);
 const groundMat = new THREE.MeshPhongMaterial({color:0xffffff});
 groundGroup.layers.enable(1);
 groundGroup.layers.enable(3);
 scene.add(groundGroup);
 
 // Selected Block Highlight
+const highlightGeo = new THREE.BoxGeometry(fullScaleFactor * 1.1, fullScaleFactor * 1.1, fullScaleFactor * 1.1);
+const highlightGeoMini = new THREE.BoxGeometry(miniScaleFactor * 1.1, miniScaleFactor * 1.1, miniScaleFactor * 1.1);
 const highlightMat = new THREE.MeshPhongMaterial({color:0xffffff, opacity:0.5, transparent:true})
 const highlight = new THREE.Mesh(highlightGeo, highlightMat);
 setObjPos(highlight, new THREE.Vector3(100000, 100000, 100000));
 highlight.layers.enable(2);
 scene.add(highlight);
+
+// Debug
+const log = document.getElementById("Log");
 
 //#endregion
 
@@ -146,13 +169,50 @@ document.getElementById("ResetButton").addEventListener("click", () => {
 
 //#endregion
 
+function xrSetup() {
+    renderer.xr.enabled = true;
+
+    const xrLight = new XREstimatedLight(renderer);
+    xrLight.addEventListener("estimationstart", () => {
+        scene.add(xrLight);
+        scene.remove(light);
+        if (xrLight.environment) {
+            scene.environment = xrLight.environment;
+        }
+    });
+
+    xrLight.addEventListener("estimationend", () => {
+        scene.add(light);
+        scene.remove(xrLight);
+    });
+
+    let arButton = ARButton.createButton(renderer, {
+        requiredFeatures: ["hit-test"],
+        optionalFeatures: ["dom-overlay", "light-estimation"],
+        domOverlay: {root: document.body},
+    });
+    arButton.style.bottom = "20%";
+    document.body.appendChild(arButton);
+
+    xrController = renderer.xr.getController(0);
+    xrController.addEventListener("select", xrClick);
+    scene.add(xrController);
+    
+
+    xrReticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.15, 0.2, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial()
+    );
+    xrReticle.matrixAutoUpdate = false;
+    xrReticle.visible = false;
+    scene.add(xrReticle);
+}
+
 function click(e) {
-    //console.log(`HIT POINT: ${currentSelectionHit.x}, ${currentSelectionHit.y}, ${currentSelectionHit.z}`);
-    //console.log(`TARGET POINT: ${currentSelection.position.x}, ${currentSelection.position.y}, ${currentSelection.position.z}`);
     if (currentSelection == undefined) return;
     
     let isGround = currentSelection.layers.isEnabled(3);
-    let offset = getFace(currentSelectionHit);
+    let offset = gridToSceneCoords(getFace(currentSelectionHit));
     let scenePos = currentSelection.position;
     scenePos = new THREE.Vector3(scenePos.x + offset.x, scenePos.y + offset.y, scenePos.z + offset.z);
     if (isGround) scenePos = new THREE.Vector3(scenePos.x, scenePos.y + 0.5, scenePos.z);
@@ -163,6 +223,24 @@ function click(e) {
         //console.log(`CREATE POS: ${createPos.x}, ${createPos.y}, ${createPos.z}`);
         placeBlock(createPos.x, createPos.y, createPos.z, currentBlockID);
     }
+}
+
+function xrClick() {
+    if (!world) {
+        if (xrReticle.visible) {
+            let placementPos = new THREE.Vector3();
+            let placementOrientation = new THREE.Quaternion();
+            let placementScale = new THREE.Vector3();
+            xrReticle.matrix.decompose(
+                placementPos,
+                placementOrientation,
+                placementScale
+            );
+            loadWorld("./world.json", placementPos);
+            xrReticle.visible = false;
+        }
+    }
+    
 }
 
 //#region Selection Functions
@@ -192,7 +270,8 @@ function updateSelectionRaycast() {
         currentSelection = undefined;
     }
 
-    raycaster.setFromCamera(selectionScreenPos, camera);
+    if (usingXR) raycaster.setFromCamera(selectionScreenPos, renderer.xr.getCamera().cameras[0]);
+    else raycaster.setFromCamera(selectionScreenPos, camera);
     const intersectedObj = raycaster.intersectObjects(scene.children, true);
     if (intersectedObj.length) {
         currentSelection = intersectedObj[0].object;
@@ -207,7 +286,6 @@ function updateSelectionRaycast() {
     else {
         setObjPos(highlight, new THREE.Vector3(100000, 100000, 100000));
     }
-    //console.log(`HIGHLIGHT POS: ${highlight.position.x}, ${highlight.position.y}, ${highlight.position.z}`);
 }
 
 function updateMouseDelta(e) {
@@ -228,6 +306,7 @@ function createBlock(x, y, z, id) {
     const sceneCoords = gridToSceneCoords(new THREE.Vector3(x, y, z));
 
     let block = new THREE.Mesh(boxGeo, matArray[id]);
+    if (currentScaleFactor == miniScaleFactor) block.geometry = boxGeoMini;
     setObjPos(block, sceneCoords);
     block.layers.enable(1);
     worldGroup.add(block);
@@ -250,6 +329,7 @@ function breakBlock(blockObj) {
 
     world.blocks[blockCoords.y - worldBoundsMin.y][blockCoords.z - worldBoundsMin.z][blockCoords.x - worldBoundsMin.x] = 0;
     worldGroup.remove(blockObj);
+    blockObj.dispose();
 }
 
 function setCurrentBlock(blockID) {
@@ -262,8 +342,7 @@ function createGround(x, z) {
     || z < worldBoundsMin.z || z > worldBoundsMax.z
     ) return;
 
-    let sceneCoords = gridToSceneCoords(new THREE.Vector3(x, worldBoundsMin.y, z));
-    sceneCoords = new THREE.Vector3(sceneCoords.x, sceneCoords.y - 0.5, sceneCoords.z);
+    let sceneCoords = gridToSceneCoords(new THREE.Vector3(x, worldBoundsMin.y - 0.5, z));
 
     let ground = new THREE.Mesh(groundGeo, groundMat);
     setObjPos(ground, sceneCoords);
@@ -325,7 +404,31 @@ function clearWorld() {
     }
 }
 
+function setScaleFactor(useMini) {
+    if (useMini) {
+        currentScaleFactor = miniScaleFactor;
+        highlight.geometry = highlightGeoMini;
+    }
+    else {
+        currentScaleFactor = fullScaleFactor;
+        highlight.geometry = highlightGeo;
+    }
+}
+
 //#endregion
+
+//#region Rendering Functions
+
+function tick(now) {
+    selectionLog();
+
+    const dt = Math.min((now - last) / 1000, 0.1); // clamp big pauses
+    last = now;
+
+    camMovement(dt)
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+}
 
 function camMovement(dt) {
     const speed = 4; // units per second
@@ -352,14 +455,51 @@ function camMovement(dt) {
     //console.log(camera.rotation)
 }
 
-function tick(now) {
-    const dt = Math.min((now - last) / 1000, 0.1); // clamp big pauses
-    last = now;
+function xrRender(timestamp, frame) {
+    selectionLog();
 
-    camMovement(dt)
-    renderer.render(scene, camera);
-    requestAnimationFrame(tick);
+    if (frame) {
+            const referenceSpace = renderer.xr.getReferenceSpace();
+            const session = renderer.xr.getSession();
+
+            if (hitTestSourceRequested === false) {
+                session.requestReferenceSpace("viewer").then(function (referenceSpace) {
+                    session
+                        .requestHitTestSource({ space: referenceSpace })
+                        .then(function (source) {
+                            hitTestSource = source;
+                        });
+                });
+
+                session.addEventListener("end", onSessionEnded);
+
+                hitTestSourceRequested = true;
+            }
+
+            if (hitTestSource) {
+                const hitTestResults = frame.getHitTestResults(hitTestSource);
+
+                if (hitTestResults.length && !world) {
+                    const hit = hitTestResults[0];
+
+                    xrReticle.visible = true;
+                    xrReticle.matrix.fromArray(
+                        hit.getPose(referenceSpace).transform.matrix
+                    );
+                } else {
+                    xrReticle.visible = false;
+                }
+            }
+        }
+
+        renderer.render(scene, camera);
 }
+
+function onSessionEnded() {
+    window.location.reload();
+}
+
+//#endregion
 
 //#region Utility Functions
 
@@ -369,12 +509,14 @@ function setObjPos(obj, pos) {
     obj.translateZ(pos.z - obj.position.z);
 }
 
+// Takes scene coords, returns grid coords.
 function getFace(relativePos) {
-    if (Math.abs(relativePos.x) >= 0.5) {
+    //screenLogReplace(`RELATIVE POS: ${relativePos.x}, ${relativePos.y}, ${relativePos.z}`);
+    if (Math.abs(relativePos.x) >= currentScaleFactor / 2) {
         if (relativePos.x > 0) return new THREE.Vector3(1, 0, 0);
         else return new THREE.Vector3(-1, 0, 0);
     }
-    else if (Math.abs(relativePos.y) >= 0.5) {
+    else if (Math.abs(relativePos.y) >= currentScaleFactor / 2) {
         if (relativePos.y > 0) return new THREE.Vector3(0, 1, 0);
         else return new THREE.Vector3(0, -1, 0);
     }
@@ -385,16 +527,56 @@ function getFace(relativePos) {
 }
 
 function gridToSceneCoords(gridCoords) {
-    return new THREE.Vector3(gridCoords.x + worldOrigin.x, gridCoords.y + worldOrigin.y, gridCoords.z + worldOrigin.z);
+    return new THREE.Vector3(
+        (gridCoords.x * currentScaleFactor) + worldOrigin.x, 
+        (gridCoords.y * currentScaleFactor) + worldOrigin.y, 
+        (gridCoords.z * currentScaleFactor) + worldOrigin.z
+    );
 }
 
 function sceneToGridCoords(sceneCoords) {
-    return new THREE.Vector3(sceneCoords.x - worldOrigin.x, sceneCoords.y - worldOrigin.y, sceneCoords.z - worldOrigin.z);
+    return new THREE.Vector3(
+        (sceneCoords.x - worldOrigin.x) * (1 / currentScaleFactor), 
+        (sceneCoords.y - worldOrigin.y) * (1 / currentScaleFactor), 
+        (sceneCoords.z - worldOrigin.z) * (1 / currentScaleFactor)
+    );
 }
 
 //#endregion
 
-console.log("ADDING WORLD");
-loadWorld("./world.json", new THREE.Vector3(0, 0, -5));
+//#region Debug Functions
 
-requestAnimationFrame(tick);
+function screenLog(message) {
+    log.innerText = log.innerText + "\n" + message;
+}
+
+function screenLogReplace(message) {
+    log.innerText = "LOG:\n" + message;
+}
+
+function selectionLog() {
+    if (currentSelection != undefined) {
+        screenLogReplace(`SCREEN POINT:\nx=${selectionScreenPos.x}\ny=${selectionScreenPos.y}\n
+                        HIT POINT:\nx=${currentSelectionHit.x}\ny=${currentSelectionHit.y}\nz=${currentSelectionHit.z}\n
+                        TARGET POINT:\nx=${currentSelection.position.x}\ny=${currentSelection.position.y}\nz=${currentSelection.position.z}`);
+    }
+    else {
+        screenLogReplace(`SCREEN POINT:\nx=${selectionScreenPos.x}\ny=${selectionScreenPos.y}\n
+                        HIT POINT:\nx=${currentSelectionHit.x}\ny=${currentSelectionHit.y}\nz=${currentSelectionHit.z}`);
+    }
+}
+
+//#endregion
+
+
+// Start Game
+if (usingXR) {
+    setScaleFactor(true);
+    xrSetup();
+    renderer.setAnimationLoop(xrRender);
+}
+else {
+    setScaleFactor(false);
+    loadWorld("./world.json", new THREE.Vector3(0, 0, -5));
+    requestAnimationFrame(tick);
+}

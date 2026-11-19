@@ -5,7 +5,7 @@
     <title>My first three.js app</title>
     <style>
       body { margin: 0; }
-      #info {
+      #hotbar {
         position: absolute;
         top: 10px;
         width: 100%;
@@ -14,9 +14,24 @@
         display: block;
         color: white;
       }
+      #settings {
+        position: absolute;
+        top: 150px;
+        width: 100%;
+        text-align: center;
+        z-index: 100;
+        display: block;
+        color: white;
+      }
       .slotButton {
-        width: 10px;
-        height: 10px;
+        width: 50px;
+        height: 50px;
+        font-size: 10px;
+      }
+      .settingsButton{
+        width: 100px;
+        height: 50px;
+        background-color: pink;
       }
     </style>
     <link rel="stylesheet" type="text/css" href="./style.css" />
@@ -37,8 +52,8 @@
     
   </head>
   <body>
-    <div id="info">
-      <p id="Log" style="color:red">LOG:</p>
+    <div id="hotbar">
+      <p id="Log" style="color:red"></p>
       <button id="BreakButton" class="slotButton">Break</button>
       <button id="PlaceButtonR" class="slotButton">Red</button>
       <button id="PlaceButtonY" class="slotButton">Yellow</button>
@@ -47,6 +62,9 @@
       <button id="PlaceButtonB" class="slotButton">Blue</button>
       <button id="PlaceButtonM" class="slotButton">Magenta</button>
       <button id="ResetButton" class="slotButton">Reset</button>
+    </div>
+    <div id="settings">
+      <button id="ScaleButton" class="settingsButton">Full Scale</button>
     </div>
   </body>
 </html>

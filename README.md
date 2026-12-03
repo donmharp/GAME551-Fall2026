@@ -14,6 +14,8 @@ When you first boot up the game you will be prompted with two options: XR mode a
 - If you are on a mobile device/browser that supports augmented reality, use XR mode.
 - If you are on a desktop or laptop, use Desktop mode.
 
+
+
 **XR MODE**
 
 When you first enter XR mode there are two buttons:
@@ -26,16 +28,18 @@ When building, you can break or place blocks or reset the 5x5x5 world. Tap on a 
 
 The "STOP AR" button near the bottom of the screen returns you to the XR mode starting screen and allows you to change scale or replace the world if you so desire. This WILL reset the world too.
 
+
+
 **DESKTOP MODE**
 
 When you select Desktop mode, you will be taken directly into gameplay. Blocks can be placed or broken via clicking, and you can switch between breaking blocks or placing blocks of different colors via the buttons along the top of the screen. There is also a button to reset the voxel world.
 
 You can move the player camera with these controls:
-W - Forward
-S - Backward
-A - Left
-D - Right
-Z - Down
-C - Up
-Q - Turn Left
-E - Turn Right
+- W - Forward
+- S - Backward
+- A - Left
+- D - Right
+- Z - Down
+- C - Up
+- Q - Turn Left
+- E - Turn Right

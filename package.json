@@ -1,8 +1,8 @@
 {
   "name": "block-build-world",
   "version": "1.0.0",
-  "description": "A simple Node.js app",
-  "main": "main.html",
+  "description": "A simple block building game inspired by Minecraft Earth.",
+  "main": "index.html",
   "scripts": {
     "start": "main.js"
   },

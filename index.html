@@ -23,6 +23,15 @@
         display: block;
         color: white;
       }
+      #modes {
+        position: absolute;
+        top: 150px;
+        width: 100%;
+        text-align: center;
+        z-index: 100;
+        display: block;
+        color: white;
+      }
       .slotButton {
         width: 50px;
         height: 50px;
@@ -36,16 +45,7 @@
     </style>
     <link rel="stylesheet" type="text/css" href="./style.css" />
 
-    <script src='https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js'></script> 
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@latest/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@latest/examples/jsm/",
-            "@googlemaps/three": "https://unpkg.com/@googlemaps/three/dist/index.esm.js"
-        }
-    }
-    </script>
+    <script src='https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js'></script>
 
     <script type="module" src="main.js"></script>
 
@@ -54,17 +54,21 @@
   <body>
     <div id="hotbar">
       <p id="Log" style="color:red"></p>
-      <button id="BreakButton" class="slotButton">Break</button>
-      <button id="PlaceButtonR" class="slotButton">Red</button>
-      <button id="PlaceButtonY" class="slotButton">Yellow</button>
-      <button id="PlaceButtonG" class="slotButton">Green</button>
-      <button id="PlaceButtonC" class="slotButton">Cyan</button>
-      <button id="PlaceButtonB" class="slotButton">Blue</button>
-      <button id="PlaceButtonM" class="slotButton">Magenta</button>
-      <button id="ResetButton" class="slotButton">Reset</button>
+      <button id="BreakButton" class="slotButton" style="background-color:white">Break</button>
+      <button id="PlaceButtonR" class="slotButton" style="background-color:red">Red</button>
+      <button id="PlaceButtonY" class="slotButton" style="background-color:yellow">Yellow</button>
+      <button id="PlaceButtonG" class="slotButton" style="background-color:lime">Green</button>
+      <button id="PlaceButtonC" class="slotButton" style="background-color:cyan">Cyan</button>
+      <button id="PlaceButtonB" class="slotButton" style="background-color:blue; color:white">Blue</button>
+      <button id="PlaceButtonM" class="slotButton" style="background-color:magenta">Magenta</button>
+      <button id="ResetButton" class="slotButton" style="background-color:white">Reset</button>
     </div>
     <div id="settings">
       <button id="ScaleButton" class="settingsButton">Full Scale</button>
+    </div>
+    <div id="modes">
+      <button id="XRButton" class="settingsButton">XR Mode</button>
+      <button id="DesktopButton" class="settingsButton">Desktop Mode</button>
     </div>
   </body>
 </html>
